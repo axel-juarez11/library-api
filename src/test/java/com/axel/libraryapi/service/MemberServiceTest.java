@@ -2,6 +2,7 @@ package com.axel.libraryapi.service;
 
 import com.axel.libraryapi.dto.MemberRequest;
 import com.axel.libraryapi.dto.MemberResponse;
+import com.axel.libraryapi.dto.PageResponse;
 import com.axel.libraryapi.entity.Member;
 import com.axel.libraryapi.exception.BusinessRuleException;
 import com.axel.libraryapi.exception.DuplicateResourceException;
@@ -15,15 +16,21 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Optional;
 
 @ExtendWith(MockitoExtension.class)
@@ -129,5 +136,29 @@ class MemberServiceTest {
         assertThatThrownBy(() -> memberService.findById(99L))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessageContaining("Socio no encontrado");
+    }
+
+    @Test
+    void findAll_withActiveFilter_usesFindByActive(){
+        Pageable pageable = PageRequest.of(0, 20);
+        when(memberRepository.findByActive(true, pageable))
+                .thenReturn(new PageImpl<>(List.of(member), pageable, 1));
+
+        PageResponse<MemberResponse> result = memberService.findAll(true, pageable);
+
+        assertThat(result.content()).hasSize(1);
+        verify(memberRepository, never()).findAll(any(Pageable.class));
+    }
+
+    @Test
+    void findAll_withoutFilter_returnsAll(){
+        Pageable pageable = PageRequest.of(0, 20);
+        when(memberRepository.findAll(pageable))
+                .thenReturn(new PageImpl<>(List.of(member), pageable, 1));
+
+        PageResponse<MemberResponse> result = memberService.findAll(null, pageable);
+
+        assertThat(result.content()).hasSize(1);
+        verify(memberRepository, never()).findByActive(anyBoolean(), any(Pageable.class));
     }
 }

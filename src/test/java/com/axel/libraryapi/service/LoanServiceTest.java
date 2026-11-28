@@ -2,6 +2,7 @@ package com.axel.libraryapi.service;
 
 import com.axel.libraryapi.dto.LoanRequest;
 import com.axel.libraryapi.dto.LoanResponse;
+import com.axel.libraryapi.dto.PageResponse;
 import com.axel.libraryapi.entity.Book;
 import com.axel.libraryapi.entity.Loan;
 import com.axel.libraryapi.entity.LoanStatus;
@@ -18,10 +19,14 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -201,5 +206,30 @@ class LoanServiceTest {
         assertThatThrownBy(() -> loanService.returnLoan(10L))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining("ya fue devuelto");
+    }
+
+    @Test
+    void findAll_withOverdueStatus_usesOverdueQuery(){
+        Pageable pageable = PageRequest.of(0, 20);
+        Loan loan = Loan.builder().id(10L).book(book).member(member)
+                .loanDate(TODAY.minusDays(10))
+                .dueDate(TODAY.minusDays(3)).build();
+        when(loanRepository.findByReturnedAtIsNullAndDueDateBefore(TODAY, pageable))
+                .thenReturn(new PageImpl<>(List.of(loan), pageable, 1));
+
+        PageResponse<LoanResponse> result = loanService.findAll(LoanStatus.OVERDUE, pageable);
+
+        assertThat(result.content()).hasSize(1);
+        assertThat(result.content().get(0).status()).isEqualTo(LoanStatus.OVERDUE);
+        assertThat(result.content().get(0).daysOverDue()).isEqualTo(3);
+    }
+
+    @Test
+    void findByMember_memberNotFound_throwsNotFound(){
+        when(memberRepository.existsById(99L)).thenReturn(false);
+
+        assertThatThrownBy(() -> loanService.findByMember(99L, PageRequest.of(0, 20)))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessageContaining("99");
     }
 }
