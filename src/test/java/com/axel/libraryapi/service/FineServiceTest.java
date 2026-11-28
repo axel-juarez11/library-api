@@ -1,6 +1,7 @@
 package com.axel.libraryapi.service;
 
 import com.axel.libraryapi.dto.FineResponse;
+import com.axel.libraryapi.dto.PageResponse;
 import com.axel.libraryapi.entity.Book;
 import com.axel.libraryapi.entity.Fine;
 import com.axel.libraryapi.entity.Loan;
@@ -17,6 +18,10 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
@@ -105,50 +110,58 @@ public class FineServiceTest {
     // findAll
     @Test
     void findAll_withoutFilter_returnsAll(){
+        Pageable pageable = PageRequest.of(0, 20);
         Fine fine = Fine.builder().id(5L).loan(overdueLoan())
                 .amount(new BigDecimal("15.00")).paid(false)
                 .createdAt(TODAY).build();
-        when(fineRepository.findAll()).thenReturn(List.of(fine));
+        when(fineRepository.findAll(pageable)).thenReturn(new PageImpl<>(List.of(fine), pageable, 1));
 
-        List<FineResponse> result = fineService.findAll(null);
+        PageResponse<FineResponse> result = fineService.findAll(null, pageable);
 
-        assertThat(result).hasSize(1);
-        verify(fineRepository, never()).findByPaid(anyBoolean());
+        assertThat(result.content()).hasSize(1);
+        assertThat(result.content().get(0).daysOverdue()).isEqualTo(3);
+        assertThat(result.totalElements()).isEqualTo(1);
+        verify(fineRepository, never()).findByPaid(anyBoolean(), any(Pageable.class));
     }
 
     @Test
     void findAll_withPaidFilter_usesFindByPaid(){
-        when(fineRepository.findByPaid(true)).thenReturn(List.of());
+        Pageable pageable = PageRequest.of(0, 20);
+        when(fineRepository.findByPaid(true, pageable)).thenReturn(new PageImpl<>(List.of(), pageable, 0));
 
-        List<FineResponse> result = fineService.findAll(true);
+        PageResponse<FineResponse> result = fineService.findAll(true, pageable);
 
-        assertThat(result).isEmpty();
-        verify(fineRepository, never()).findAll();
+        assertThat(result.content()).isEmpty();
+        verify(fineRepository, never()).findAll(any(Pageable.class));
     }
 
     // findByMember
     @Test
     void findByMember_success_returnsFines(){
+        Pageable pageable = PageRequest.of(0, 20);
         Fine fine = Fine.builder().id(5L).loan(overdueLoan())
                 .amount(new BigDecimal("15.00")).paid(false)
                 .createdAt(TODAY).build();
         when(memberRepository.existsById(1L)).thenReturn(true);
-        when(fineRepository.findByLoanMemberIdOrderByCreatedAtDesc(1L)).thenReturn(List.of(fine));
+        when(fineRepository.findByLoanMemberId(1L, pageable))
+                .thenReturn(new PageImpl<>(List.of(fine), pageable, 1));
 
-        List<FineResponse> result = fineService.findByMember(1L);
+        PageResponse<FineResponse> result = fineService.findByMember(1L, pageable);
 
-        assertThat(result).hasSize(1);
+        assertThat(result.content()).hasSize(1);
+        assertThat(result.totalElements()).isEqualTo(1);
     }
 
     @Test
     void findByMember_memberNotFound_throwsNotFound(){
+        Pageable pageable = PageRequest.of(0, 20);
         when(memberRepository.existsById(99L)).thenReturn(false);
 
-        assertThatThrownBy(() -> fineService.findByMember(99L))
+        assertThatThrownBy(() -> fineService.findByMember(99L, pageable))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessageContaining("99");
 
-        verify(fineRepository, never()).findByLoanMemberIdOrderByCreatedAtDesc(any());
+        verify(fineRepository, never()).findByLoanMemberId(any(), any(Pageable.class));
     }
 
     // pay
